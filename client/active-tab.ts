@@ -21,7 +21,7 @@ export function setActiveTab(serverId: string, tab: Tab | null): void {
 }
 
 /** The plugin's row for a tab; null when the tab's host has no plugin, or the list does not have it yet. */
-function findTab(serverId: string, ref: TabRef): Tab | null {
+export function findTab(serverId: string, ref: TabRef): Tab | null {
   for (const group of sourceFor(serverId)?.snapshot.groups ?? []) {
     const tab = group.tabs.find((item) => sameTab(item, ref));
     if (tab) return tab;

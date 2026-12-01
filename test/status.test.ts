@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentName, agentStatus, cleanTitle, profileAgent, terminalAgent, terminalStatus } from "../server/status";
+import { agentName, agentStatus, cleanTitle, splitWaits, profileAgent, terminalAgent, terminalStatus } from "../server/status";
 
 const idle = { state: "idle" as const, changedAt: 1 };
 const working = { state: "working" as const, changedAt: 1 };
@@ -46,6 +46,15 @@ test("a background shell is only a detail: the hooks decide the state (a dev ser
   });
   assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: finished, footer: claudeFooter }).status, "done");
   assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: finished, footer: "· 3 shells" }).detail, "3 shells");
+});
+
+test("Claude Code's monitors show next to its shells, and are not a state either", () => {
+  const footer = "  ⏵⏵ bypass permissions on · 2 shells, 1 monitor · esc to interrupt · ← 3 agents · ↓ to manage";
+  assert.deepEqual(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }), { status: "idle", detail: "2 shells, 1 monitor" });
+  assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 2 monitors · ← 1 agent" }).detail, "2 monitors");
+  assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 1 monitor, 3 shells" }).detail, "3 shells, 1 monitor");
+  // Codex rows get no detail.
+  assert.equal(terminalStatus({ name: "Codex", title: "x", activity: idle, footer: "· 1 shell, 1 monitor" }).detail, null);
 });
 
 test("'← 2 agents' alone is not work", () => {
@@ -131,4 +140,16 @@ test("a terminal with its own name runs Claude Code when its title says so", () 
   // Claude's idle reminder (needs_input about 60 s after the turn) is then "done", not "blocked".
   const agent = terminalAgent("review-pr shop-12", [], "✳ PR 12 review");
   assert.equal(terminalStatus({ name: "review-pr shop-12", agent, title: "✳ PR 12 review", activity: needsInput }).status, "done");
+});
+
+test("only a wait that Paseo's hooks never reported is for the plugin to notify", () => {
+  const first = splitWaits([{ id: "dialog", activity: working }, { id: "title", activity: null }, { id: "hooks", activity: needsInput }], new Set());
+  assert.deepEqual([...first.screenOnly], ["dialog", "title"]);
+  assert.deepEqual([...first.reported], ["hooks"]);
+  // An app showed the tab, so the daemon cleared the reason; the question is still open.
+  const next = splitWaits([{ id: "hooks", activity: idle }], first.reported);
+  assert.deepEqual([...next.screenOnly], []);
+  // The wait ended (the tab is not blocked in between), so a new wait starts fresh.
+  const later = splitWaits([{ id: "hooks", activity: idle }], splitWaits([], next.reported).reported);
+  assert.deepEqual([...later.screenOnly], ["hooks"]);
 });

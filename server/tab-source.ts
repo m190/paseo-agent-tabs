@@ -2,7 +2,16 @@ import { errorMessage, mapLimit, withTimeout } from "../shared/async";
 import { compareWorkspaces, type Tab, type TabGroup, type TabList, type TabStatus, type WorkspaceInfo } from "../shared/tabs";
 import { type HostDaemon, type RawAgent, type RawProject, type RawTerminal, type RawWorkspace } from "./host-daemon";
 import { trimPreview } from "./preview";
-import { agentName, agentStatus, cleanTitle, FOOTER_LINES, type ProfileIdentity, terminalAgent, terminalStatus } from "./status";
+import {
+  agentName,
+  agentStatus,
+  splitWaits,
+  cleanTitle,
+  FOOTER_LINES,
+  type ProfileIdentity,
+  terminalAgent,
+  terminalStatus,
+} from "./status";
 
 const CALL_TIMEOUT_MS = 5_000;
 const LIST_CACHE_MS = 1_000;
@@ -18,6 +27,12 @@ const FOOTER_STALE_MS = 10_000;
 interface Connection {
   generation: number;
   daemon: Promise<HostDaemon>;
+}
+
+/** A terminal tab that waits for the user, with its workspace. */
+export interface WaitingTab {
+  group: TabGroup;
+  tab: Tab;
 }
 
 interface Seen {
@@ -43,6 +58,8 @@ export class TabSource {
   private listing: Promise<TabList> | null = null;
   private last: { list: TabList; at: number } | null = null;
   private lastGood: TabList | null = null;
+  /** The blocked terminals of the last good list, split by who reports the wait (see `splitWaits`). */
+  private waits: ReturnType<typeof splitWaits> = { reported: new Set(), screenOnly: new Set() };
 
   constructor(
     private readonly connect: () => Promise<HostDaemon>,
@@ -57,6 +74,19 @@ export class TabSource {
       this.listing = null;
     });
     return this.listing;
+  }
+
+  /**
+   * The terminal tabs that wait for the user while only their screen shows it (see `splitWaits`).
+   * Null when the daemon could not be read: then the plugin does not know which tabs wait.
+   */
+  async waitingOnScreen(): Promise<{ serverId: string; waiting: WaitingTab[] } | null> {
+    const list = await this.list();
+    if (list.error || !list.serverId) return null;
+    const waiting = list.groups.flatMap((group) =>
+      group.tabs.filter((tab) => tab.kind === "terminal" && this.waits.screenOnly.has(tab.id)).map((tab) => ({ group, tab })),
+    );
+    return { serverId: list.serverId, waiting };
   }
 
   async previews(terminalIds: readonly string[], lines: number): Promise<{ previews: Record<string, string[]> }> {
@@ -117,10 +147,12 @@ export class TabSource {
         // Without the settings, the agent comes from the terminal name, as before.
         this.profiles().catch(() => []),
       ]);
-      const terminalTabs = await mapLimit(
-        terminals.filter((terminal) => terminal.workspaceId),
-        CAPTURE_CONCURRENCY,
-        (terminal) => this.terminalTab(daemon, terminal, profiles),
+      const inWorkspaces = terminals.filter((terminal) => terminal.workspaceId);
+      const terminalTabs = await mapLimit(inWorkspaces, CAPTURE_CONCURRENCY, (terminal) =>
+        this.terminalTab(daemon, terminal, profiles),
+      );
+      const blocked = terminalTabs.flatMap((tab, index) =>
+        tab.status === "blocked" ? [{ id: tab.id, activity: inWorkspaces[index]?.activity }] : [],
       );
       const tabs = [...terminalTabs, ...agents.map((agent) => this.agentTab(agent))];
       this.forgetClosed(tabs);
@@ -135,6 +167,7 @@ export class TabSource {
         error: null,
       };
       this.lastGood = list;
+      this.waits = splitWaits(blocked, this.waits.reported);
       this.last = { list, at: this.now() };
       return list;
     } catch (error) {

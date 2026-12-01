@@ -3,6 +3,7 @@ import { watchActiveTab } from "./client/active-tab";
 import { BoardScreen } from "./client/board";
 import { syncHeaderButtons } from "./client/header-buttons";
 import { prepareNavigation } from "./client/navigation";
+import { openNoticeTab } from "./client/notice";
 import { startSource } from "./client/store";
 import { AgentsPanel, AgentsSidebar, AgentsSidebarView, BOARD_SCREEN_ID, setBoardOpener } from "./client/ui";
 
@@ -52,6 +53,8 @@ export default function contribute(client: PluginClientContext) {
       }),
     ),
     optional("Header buttons", () => syncHeaderButtons(client, source)),
+    // Paseo 0.18 and later.
+    optional("Notification taps", () => client.onNotificationOpen(openNoticeTab)),
   ];
 
   return () => {

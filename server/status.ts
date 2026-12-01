@@ -9,9 +9,11 @@ const SPINNER = /^[⠀-⣿◐-◓]/u;
 const LEADING_GLYPH = /^[⠀-⣿◐-◓✳✱✻✢✶✽·•*]\s+/u;
 // Codex blinks "[ ! ]" and "[ . ]" in its title while it waits for approval or input.
 const ACTION_REQUIRED = /^\[\s*[!.]\s*\]\s*Action Required(?:\s*\|\s*)?/i;
-// Claude Code's footer counts running background commands: "· 1 shell ·". The row shows the count, but it is
-// not a state: a dev server runs on after the turn. Its "← 2 agents" also counts finished agents.
-const BACKGROUND_SHELLS = /(?:^|·)\s*(\d+)\s+shells?\b/u;
+// Claude Code's footer counts its running background work: "· 2 shells, 1 monitor ·". The row shows the counts,
+// but they are not a state: a dev server or a monitor runs on after the turn. Its "← 2 agents" also counts
+// finished agents, so the plugin ignores it.
+const BACKGROUND_WORK = /(?:^|[·,])\s*(\d+)\s+(shell|monitor)s?\b/gu;
+const BACKGROUND_KINDS = ["shell", "monitor"] as const;
 // Codex shows "• Working (21m 58s • esc to interrupt) · 1 background terminal" above its prompt while a turn
 // runs. Its hooks often do not reach Paseo (see OVERVIEW.md), and its title has no spinner then.
 // Claude Code ends every dialog that waits for an answer with this hint: a question ("Enter to select · ↑/↓ to
@@ -95,9 +97,14 @@ export interface TerminalStatus {
   detail: string | null;
 }
 
-export function backgroundShells(footer: string | null | undefined): number {
-  const match = footer ? BACKGROUND_SHELLS.exec(footer) : null;
-  return match?.[1] ? Number(match[1]) : 0;
+/** The background work in a Claude Code footer, for example "2 shells, 1 monitor"; null when there is none. */
+export function backgroundWork(footer: string | null | undefined): string | null {
+  const counts = new Map<string, number>();
+  for (const [, count, kind] of (footer ?? "").matchAll(BACKGROUND_WORK)) {
+    if (kind && !counts.has(kind)) counts.set(kind, Number(count));
+  }
+  const parts = BACKGROUND_KINDS.filter((kind) => (counts.get(kind) ?? 0) > 0).map((kind) => plural(counts.get(kind)!, kind));
+  return parts.length > 0 ? parts.join(", ") : null;
 }
 
 function plural(count: number, word: string): string {
@@ -108,10 +115,9 @@ export function terminalStatus({ name, agent: knownAgent, title, activity, foote
   const agent = knownAgent ?? agentName(name);
   const text = title ?? "";
   const reason = activity?.attentionReason ?? null;
-  const shells = agent === "claude" ? backgroundShells(footer) : 0;
   const codexWorking = agent === "codex" && CODEX_WORKING.test(footer ?? "");
   // Codex gets no detail: the symbol shows that it works, and its background count is long for a row.
-  const detail = shells > 0 ? plural(shells, "shell") : null;
+  const detail = agent === "claude" ? backgroundWork(footer) : null;
   const result = (status: TabStatus): TerminalStatus => ({ status, detail });
 
   // 1. The agent says on screen that it needs you: Codex in its title, Claude Code with a dialog.
@@ -129,6 +135,24 @@ export function terminalStatus({ name, agent: knownAgent, title, activity, foote
   if (activity) return result("idle");
   // 6. No hooks: an agent without a spinner waits; a plain shell has no agent state.
   return result(agent === "shell" ? "unknown" : "idle");
+}
+
+/**
+ * Splits the blocked terminals: Paseo sends its own notification for a wait that its hooks report
+ * (`needs_input`), but not for one that only the screen shows (a Claude Code dialog, a Codex title). A wait
+ * that the hooks reported once stays reported until it ends: Paseo clears the reason when an app shows the
+ * tab, while the question can stay open.
+ */
+export function splitWaits(
+  blocked: readonly { id: string; activity?: TerminalActivity | null }[],
+  reportedBefore: ReadonlySet<string>,
+): { reported: Set<string>; screenOnly: Set<string> } {
+  const reported = new Set<string>();
+  const screenOnly = new Set<string>();
+  for (const { id, activity } of blocked) {
+    (activity?.attentionReason === "needs_input" || reportedBefore.has(id) ? reported : screenOnly).add(id);
+  }
+  return { reported, screenOnly };
 }
 
 export function agentStatus(agent: Pick<RawAgent, "status" | "requiresAttention" | "attentionReason">): TabStatus {

@@ -234,3 +234,62 @@ test("a failed capture keeps the last screen for a short time", async () => {
   now += 10_000;
   assert.equal((await tabs.list()).groups[0]?.tabs[0]?.status, "idle");
 });
+
+const dialogScreen = ["Run npm test?", "❯ 1. Yes", "  2. No", "Esc to cancel · Tab to amend"];
+
+test("waitingOnScreen lists only the tabs that Paseo's hooks do not report", async () => {
+  const working = { state: "working" as const, changedAt: 1 };
+  const needsInput = { state: "idle" as const, attentionReason: "needs_input" as const, changedAt: 1 };
+  const daemon = new FakeDaemon();
+  daemon.terminals = [
+    // A Claude Code permission dialog: the hooks say working.
+    { id: "dialog", name: "Claude Code", workspaceId: "w1", title: "◐ tests", activity: working },
+    // A Codex question that the hooks report: Paseo notifies itself.
+    { id: "hooks", name: "Codex", workspaceId: "w1", title: "[ ! ] Action Required | fix", activity: needsInput },
+    // A Codex question without hooks: only the title shows it.
+    { id: "title", name: "Codex", workspaceId: "w1", title: "[ ! ] Action Required | fix", activity: null },
+    { id: "busy", name: "Claude Code", workspaceId: "w1", title: "◐ build", activity: working },
+  ];
+  daemon.screens.set("dialog", dialogScreen);
+  daemon.screens.set("busy", ["output", "❯", "  ⏵⏵ bypass permissions on"]);
+  const result = await source([daemon]).waitingOnScreen();
+  assert.equal(result?.serverId, "srv_test");
+  assert.deepEqual(result?.waiting.map(({ tab }) => tab.id).sort(), ["dialog", "title"]);
+  assert.equal(result?.waiting[0]?.group.projectName, "project");
+});
+
+test("waitingOnScreen is null while the daemon cannot be read", async () => {
+  const daemon = new FakeDaemon();
+  daemon.terminals = [{ id: "t1", name: "Claude Code", workspaceId: "w1", title: "◐ x", activity: null }];
+  daemon.screens.set("t1", dialogScreen);
+  let time = 0;
+  const tabs = source([daemon, daemon], () => time);
+  assert.equal((await tabs.waitingOnScreen())?.waiting.length, 1);
+  daemon.fail = new Error("down");
+  time += 5_000;
+  assert.equal(await tabs.waitingOnScreen(), null);
+});
+
+test("a wait that the hooks reported stays Paseo's after an app shows the tab", async () => {
+  const daemon = new FakeDaemon();
+  const terminal: FakeTerminal = {
+    id: "t1",
+    name: "Codex",
+    workspaceId: "w1",
+    title: "[ ! ] Action Required | fix",
+    activity: { state: "idle", attentionReason: "needs_input", changedAt: 1 },
+  };
+  daemon.terminals = [terminal];
+  let time = 0;
+  const tabs = source([daemon], () => time);
+  assert.equal((await tabs.waitingOnScreen())?.waiting.length, 0);
+  terminal.activity = { state: "idle", changedAt: 2 }; // the app showed the tab
+  time += 5_000;
+  assert.equal((await tabs.waitingOnScreen())?.waiting.length, 0);
+  terminal.title = "fix"; // answered
+  time += 5_000;
+  await tabs.waitingOnScreen();
+  terminal.title = "[ ! ] Action Required | deploy"; // a new question that the hooks did not report
+  time += 5_000;
+  assert.equal((await tabs.waitingOnScreen())?.waiting.length, 1);
+});

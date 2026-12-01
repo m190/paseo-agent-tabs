@@ -24,6 +24,7 @@ See which Claude Code or Codex tab needs you. One row per tab, with a state symb
 - Close a tab with × (or a long press on a phone).
 - Choose the preview size on the board: off, 4, 8 or 16 lines, or auto (fewer lines for more cards).
 - Use the keyboard on the board: j/k, enter, 1-9, a/b/w/d/i, s.
+- Get a notification when Claude Code waits on a permission dialog or a question, or Codex shows "Action Required" (Paseo 0.18 and later). Paseo does not notify about these itself. A tap opens the tab.
 
 With several hosts, install the plugin on each one. You then get one list of the tabs of all hosts.
 
@@ -33,7 +34,7 @@ With several hosts, install the plugin on each one. You then get one list of the
 - Paseo's lists of terminals, agents and projects.
 - The app's own navigation and selected tab, to open a tab and to highlight it.
 
-Nothing leaves your Paseo daemons and apps.
+Nothing leaves your Paseo daemons and apps, except the notifications, which go the same way as Paseo's own.
 
 ## Limits
 

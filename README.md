@@ -11,14 +11,14 @@ Paseo's own lists show Paseo agents. Many people run Claude Code and Codex in pl
 | Symbol | State |
 | --- | --- |
 | `×` | blocked: a question, a permission dialog, or Codex "Action Required" |
-| `◐` | working. A Claude Code row also shows its running background shells, for example "1 shell", in every state |
+| `◐` | working. A Claude Code row also shows its running background shells and monitors, for example "2 shells, 1 monitor", in every state |
 | `✓` | done, and you did not look at the tab yet |
 | `○` | idle |
 | `›` | a plain terminal, with no agent in it |
 
 Exact states come from Paseo's agent hooks. An agent without hooks shows working while its title or screen shows work, and idle otherwise.
 
-It shows in the left sidebar, on an "Agents" board screen, in a right-side panel, and behind a header button in every workspace. In Paseo 0.16 and later, it can also replace the workspace list of the sidebar: select "Agents" in Settings → Sidebar → Sidebar view (a setting for each device). You can open a tab, start a new one from a Paseo terminal profile, or close one. In the "By project" sort, a click on a project name folds it: the project then shows its state counts and only its blocked and done tabs. The display menu folds or unfolds all projects. See [OVERVIEW.md](OVERVIEW.md) for a short tour.
+It shows in the left sidebar, on an "Agents" board screen, in a right-side panel, and behind a header button in every workspace. In Paseo 0.16 and later, it can also replace the workspace list of the sidebar: select "Agents" in Settings → Sidebar → Sidebar view (a setting for each device). You can open a tab, start a new one from a Paseo terminal profile, or close one. In the "By project" sort, a click on a project name folds it: the project then shows its state counts and only its blocked and done tabs. The display menu folds or unfolds all projects. In Paseo 0.18 and later, it also sends a notification when Claude Code or Codex waits for you and Paseo does not know it (see [Notifications](#notifications)). See [OVERVIEW.md](OVERVIEW.md) for a short tour.
 
 ![The agents board](assets/board.png)
 
@@ -44,12 +44,23 @@ Codex 0.167 and later runs its sessions in a shared `codex app-server` process b
 
 ## What it reads
 
-- Terminal screens: every 2 seconds, the plugin server reads the last 120 rows of each Claude Code and Codex terminal. It looks at the bottom lines for background shells, dialogs and Codex's working line. While the board is open, it also reads the last lines of every terminal for the previews, every 3 seconds, unless the previews are off.
+- Terminal screens: every 2 seconds while an app shows the list, and every 5 seconds for the notifications, the plugin server reads the last 120 rows of each Claude Code and Codex terminal. It looks at the bottom lines for background shells and monitors, dialogs and Codex's working line. While the board is open, it also reads the last lines of every terminal for the previews, every 3 seconds, unless the previews are off.
 - Paseo's lists: terminals, agents, workspaces and projects from the daemon of each host.
 - The app's lists of terminals and agents (Paseo 0.16 and later), to open a tab with the app's own function.
 - The app's script bundle (web and desktop): the plugin finds the app's navigation function and workspace layout store in it. On iOS and Android it reads the app's saved layout and current route.
 
-All of this stays between your Paseo daemons and your Paseo app. The plugin sends nothing to other services.
+All of this stays between your Paseo daemons and your Paseo app. The plugin sends nothing to other services. A notification (agent, tab title, project) goes the same way as Paseo's own notifications, so a push notification to a phone goes through Paseo's push service.
+
+## Notifications
+
+Paseo sends its own notification when its hooks report that a terminal needs input or finished. A Claude Code permission dialog or question, and a Codex "Action Required" title, show only on the screen, so Paseo does not notify about them. The plugin does (Paseo 0.18 and later):
+
+- The plugin server checks the tabs every 5 seconds, also when no app is open.
+- A tab that has waited for 10 seconds gets one notification: "Claude Code needs input", with the tab title and the project. The plugin cannot see which tab you look at, so a dialog that you answer at once gets no notification.
+- A tap on the notification opens the tab. If the plugin cannot open it, the app opens the project.
+- Tabs that wait already when the plugin starts get no notification.
+
+Paseo decides where the notification goes, as for its own notifications: to the app that you use now, else as a push notification to your phone. To turn it off on a device, use the plugin events setting in Paseo's notification settings.
 
 ## How the states work
 
@@ -66,7 +77,7 @@ The agent of a terminal comes from its Paseo terminal profile. A terminal with i
 
 ## Compatibility
 
-Tested with Paseo 0.15.x and 0.16.0 on macOS, Linux (Raspberry Pi), the web app, the desktop app, and the Android app. The manifest accepts Paseo 0.15.0 and later. The sidebar view needs Paseo 0.16.0 or later.
+Tested with Paseo 0.15.x, 0.16.0 and 0.18.2 on macOS, Linux (Raspberry Pi), the web app, the desktop app, and the Android app. The manifest accepts Paseo 0.15.0 and later. The sidebar view needs Paseo 0.16.0 or later, and the notifications need Paseo 0.18.0 or later.
 
 The public plugin API does not give everything this plugin needs yet. So it uses some Paseo internals, and a new Paseo version can break it:
 
