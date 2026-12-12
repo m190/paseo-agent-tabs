@@ -11,7 +11,7 @@ See which Claude Code or Codex tab needs you. One row per tab, with a state symb
 ## Where it shows
 
 - **Left sidebar**: the list of tabs. Click "Agents" to hide it.
-- **Sidebar view** (Paseo 0.16 and later): the list in place of the workspace list, with the full height of the sidebar. Select "Agents" in Settings → Sidebar → Sidebar view. The setting is for each device, so you can use it only on your phone.
+- **Sidebar view**: the list in place of the workspace list, with the full height of the sidebar. Select "Agents" in Settings → Sidebar → Sidebar view. The setting is for each device, so you can use it only on your phone.
 - **Board**: all tabs as cards with a live preview. Open it with the grid icon.
 - **Right panel**: the same list next to your work. Add it with "+" next to Files.
 - **Header button**: the most urgent state of all tabs. On a phone, it is in the "..." menu.
@@ -24,7 +24,7 @@ See which Claude Code or Codex tab needs you. One row per tab, with a state symb
 - Close a tab with × (or a long press on a phone).
 - Choose the preview size on the board: off, 4, 8 or 16 lines, or auto (fewer lines for more cards).
 - Use the keyboard on the board: j/k, enter, 1-9, a/b/w/d/i, s.
-- Get a notification when Claude Code waits on a permission dialog or a question, or Codex shows "Action Required" (Paseo 0.18 and later). Paseo does not notify about these itself. A tap opens the tab.
+- Get a notification when Claude Code waits on a permission dialog or a question, or Codex shows "Action Required". Paseo does not notify about these itself. A tap opens the tab.
 
 With several hosts, install the plugin on each one. You then get one list of the tabs of all hosts.
 

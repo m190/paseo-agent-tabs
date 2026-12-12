@@ -295,7 +295,8 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
         ) : null}
       </View>
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding, gap: compact ? 10 : 12 }}>
+      {/* "handled": a tap on a profile of the new-tab menu starts the tab also while the prompt keyboard is open. */}
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding, gap: compact ? 10 : 12 }}>
         {newTab ? (
           <View style={{ borderRadius: 10, borderWidth: 1, borderColor: theme.colors.border, maxWidth: 520 }}>
             <NewTabMenu

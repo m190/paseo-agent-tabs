@@ -42,8 +42,11 @@ function NewButton({ theme, onPress }: { theme: Theme; onPress(): void }) {
 function DisplayMenu({ theme, close }: PluginPopoverProps) {
   const manyHosts = useCombined().hosts.length > 1;
   return (
-    <View style={{ minWidth: 240, padding: 6 }}>
-      <DisplayOptions theme={theme} manyHosts={manyHosts} onChoose={close} />
+    // The popover has a bounded height and no scroll of its own (Paseo 0.20 and later): a short phone screen cuts it.
+    <View style={{ flex: 1, minHeight: 0, minWidth: 240 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 6 }}>
+        <DisplayOptions theme={theme} manyHosts={manyHosts} onChoose={close} />
+      </ScrollView>
     </View>
   );
 }
@@ -55,38 +58,30 @@ function DisplayMenu({ theme, close }: PluginPopoverProps) {
  * One rule on every surface: the header "+" asks for the project first, also in a workspace's own panel, so
  * each project can be reached from there. The "+" on a project header starts with that project.
  */
-function ListOrNewTab({ theme, navigation, close, scrollsMenu, list }: {
+function ListOrNewTab({ theme, navigation, close, scrolledOutside, list }: {
   theme: Theme;
   navigation?: Navigation;
   /** Called after a new tab opened. */
   close?: () => void;
-  /** Gives the new-tab menu a scroll view, for a surface that does not scroll its content. */
-  scrollsMenu?: boolean;
+  /** The surface scrolls the list and the menu (the phone sheet), so the menu has no scroll of its own. */
+  scrolledOutside?: boolean;
   list(openNew: (target?: WorkspaceTarget) => void): ReactNode;
 }) {
   const [newTab, setNewTab] = useState<{ target?: WorkspaceTarget } | null>(null);
   if (!newTab) return <>{list((target) => setNewTab({ target }))}</>;
-  const menu = (
+  return (
     <NewTabMenu
       key={targetKey(newTab.target)}
       theme={theme}
       target={newTab.target}
       navigation={navigation}
-      scrolledOutside={scrollsMenu}
+      scrolledOutside={scrolledOutside}
       onBack={() => setNewTab(null)}
       close={() => {
         setNewTab(null);
         close?.();
       }}
     />
-  );
-  // "handled": a tap on a profile starts the tab also while the keyboard of the prompt field is open.
-  return scrollsMenu ? (
-    <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
-      {menu}
-    </ScrollView>
-  ) : (
-    menu
   );
 }
 
@@ -205,7 +200,6 @@ export function AgentsSidebarView({ theme, layout, active, navigation, dismiss }
         theme={theme}
         // On a phone the view is in a drawer, which closes when a tab opens.
         close={dismiss}
-        scrollsMenu
         list={(openNew) => (
           <TabListView
             combined={combined}
@@ -251,7 +245,6 @@ export function AgentsPanel({ theme, host, layout, navigation, workspaceId }: Pl
       <ListOrNewTab
         theme={theme}
         navigation={navigation}
-        scrollsMenu
         list={(openNew) => (
           <TabListView
             combined={combined}
@@ -280,42 +273,55 @@ export function AgentsPopover({ theme, host, layout, close, workspaceId }: Plugi
   const combined = useCombined();
   const activeKey = useActiveKey();
   const current = { serverId: host.id, workspaceId };
+  // The app gives the popover a bounded canvas without a scroll view (Paseo 0.20 and later). On desktop the rows
+  // scroll under the header. The phone sheet gets one scroll view for the list and the new-tab menu: the app
+  // measures the sheet again when a new scroll view mounts, and then a menu in place of the list could not scroll.
+  const sheet = layout.compact;
+  const body = (
+    <ListOrNewTab
+      theme={theme}
+      close={close}
+      scrolledOutside={sheet}
+      list={(openNew) => (
+        <TabListView
+          combined={combined}
+          theme={theme}
+          compact={layout.compact}
+          activeKey={activeKey}
+          current={current}
+          scrolledOutside={sheet}
+          onOpen={(serverId, tab) => {
+            close();
+            openTab(serverId, tab);
+          }}
+          onNew={openNew}
+          header={
+            <>
+              <NewButton theme={theme} onPress={() => openNew()} />
+              <BoardButton
+                theme={theme}
+                onPress={() => {
+                  close();
+                  openBoard();
+                }}
+              />
+            </>
+          }
+        />
+      )}
+    />
+  );
   return (
-    <View style={layout.compact ? undefined : { minWidth: 340 }}>
+    <View style={{ flex: 1, minHeight: 0, minWidth: sheet ? undefined : 340 }}>
       <AppAnchor />
-      <ListOrNewTab
-        theme={theme}
-        close={close}
-        list={(openNew) => (
-          <TabListView
-            combined={combined}
-            theme={theme}
-            compact={layout.compact}
-            activeKey={activeKey}
-            current={current}
-            // A compact window shows the app's sheet, which scrolls the list. The desktop popover has a fixed size.
-            maxHeight={layout.compact ? undefined : 520}
-            inSheet={layout.compact}
-            onOpen={(serverId, tab) => {
-              close();
-              openTab(serverId, tab);
-            }}
-            onNew={openNew}
-            header={
-              <>
-                <NewButton theme={theme} onPress={() => openNew()} />
-                <BoardButton
-                  theme={theme}
-                  onPress={() => {
-                    close();
-                    openBoard();
-                  }}
-                />
-              </>
-            }
-          />
-        )}
-      />
+      {sheet ? (
+        // "handled": a tap on a profile starts the tab also while the keyboard of the prompt field is open.
+        <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          {body}
+        </ScrollView>
+      ) : (
+        body
+      )}
     </View>
   );
 }

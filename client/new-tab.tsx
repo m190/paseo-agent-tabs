@@ -1,13 +1,13 @@
 import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ScrollView as NativeScrollView, Pressable, Text, View } from "react-native";
 import { errorMessage, withTimeout } from "../shared/async";
 import { createTabRpc, type Profile, profilesRpc, type Tab } from "../shared/tabs";
 import { sourceFor } from "./hub";
 import { groupLabel, type HostWorkspace, type WorkspaceTarget } from "./model";
 import { type Navigation, openTab } from "./navigation";
 import { PROFILE_ICONS } from "./profile-icons";
-import { ProjectBadge, usePhoneSize } from "./rows";
+import { ProjectBadge } from "./rows";
 import { useCombined, waitForTerminal } from "./store";
 import { statusColor, type Theme } from "./style";
 
@@ -103,7 +103,7 @@ export interface NewTabMenuProps {
   close(): void;
   /** Shows a back button that leaves the menu, when the menu replaces a list in place. */
   onBack?: () => void;
-  /** The surface around the menu scrolls it (sidebar view, panel, board), so the project list has no scroll of its own. */
+  /** The surface around the menu scrolls it (the phone sheet, the board), so the menu has no scroll of its own. */
   scrolledOutside?: boolean;
 }
 
@@ -122,11 +122,10 @@ export function NewTabMenu({ theme, target: preset, navigation, close, onBack, s
     : undefined;
   const promptProfiles = profiles?.filter((profile) => profile.takesPrompt) ?? [];
   const manyHosts = hosts.length > 1;
-  // On a phone the surface around the menu scrolls all of it: the app's sheet, the board, the panel. A list
-  // with its own scroll does not work there: on Android it cannot scroll, and the app sizes the sheet from
-  // that list, not from the menu. A list with its own scroll is only for the desktop popover, which has a fixed size.
-  const phone = usePhoneSize();
-  const plainList = phone || scrolledOutside;
+  // Both steps share one scroll view (a new one would make the app measure the phone sheet again), so each step
+  // starts at its top.
+  const scrollRef = useRef<NativeScrollView>(null);
+  useEffect(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), [target]);
 
   const start = async (profile: Profile) => {
     if (!target || busy) return;
@@ -185,6 +184,24 @@ export function NewTabMenu({ theme, target: preset, navigation, close, onBack, s
     </View>
   );
 
+  // The body scrolls under the heading: in a desktop popover (the app caps its height), the sidebar view and the
+  // panel. A surface that scrolls the whole menu (the phone sheet, the board) gets a plain body: one scroll only.
+  // "handled": a tap on a profile starts the tab also while the keyboard of the prompt field is open.
+  const frame = (top: ReactNode, body: ReactNode) =>
+    scrolledOutside ? (
+      <View style={{ minWidth: 300 }}>
+        {top}
+        {body}
+      </View>
+    ) : (
+      <View style={{ flex: 1, minHeight: 0, minWidth: 300 }}>
+        {top}
+        <ScrollView ref={scrollRef} style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          {body}
+        </ScrollView>
+      </View>
+    );
+
   if (!workspace) {
     const projects = (
       <>
@@ -214,23 +231,12 @@ export function NewTabMenu({ theme, target: preset, navigation, close, onBack, s
         })}
       </>
     );
-    return (
-      <View style={{ minWidth: 300 }}>
-        {heading("New tab in…", onBack)}
-        {plainList ? (
-          <View style={LIST_PADDING}>{projects}</View>
-        ) : (
-          <ScrollView style={{ maxHeight: 420 }} nestedScrollEnabled contentContainerStyle={LIST_PADDING}>
-            {projects}
-          </ScrollView>
-        )}
-      </View>
-    );
+    return frame(heading("New tab in…", onBack), <View style={LIST_PADDING}>{projects}</View>);
   }
 
-  return (
-    <View style={{ minWidth: 300, paddingBottom: 8 }}>
-      {heading(`New tab in ${groupLabel(workspace)}`, preset ? onBack : () => setTarget(null))}
+  return frame(
+    heading(`New tab in ${groupLabel(workspace)}`, preset ? onBack : () => setTarget(null)),
+    <View style={{ paddingBottom: 8 }}>
       {promptProfiles.length > 0 ? (
         <View style={{ paddingHorizontal: 12, paddingBottom: 6 }}>
           <TextInput
@@ -272,6 +278,6 @@ export function NewTabMenu({ theme, target: preset, navigation, close, onBack, s
       </View>
       {busy ? <Text style={{ color: theme.colors.foregroundMuted, paddingHorizontal: 12 }}>Starting…</Text> : null}
       {error ? <Text style={{ color: statusColor("blocked", theme), paddingHorizontal: 12 }}>{error}</Text> : null}
-    </View>
+    </View>,
   );
 }

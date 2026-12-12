@@ -749,21 +749,20 @@ interface TabListViewProps extends TabRowsProps {
   combined: Pick<Combined, "groups" | "hosts" | "workspaces" | "error">;
   /** Extra buttons in the header, before the display menu. */
   header?: ReactNode;
-  /** Set for a popover; a panel fills its space. */
-  maxHeight?: number;
-  /**
-   * The list is in the app's sheet, which scrolls it, so the list has no scroll of its own. The app sizes the
-   * sheet from a scroll view in it, not from the header and the list: a short list made a sheet too short.
-   */
-  inSheet?: boolean;
+  /** The surface scrolls the list (the phone sheet), so the rows have no scroll of their own. */
+  scrolledOutside?: boolean;
   /** Keeps the scroll position under this name when the app draws the list again (see scroll.ts). */
   scrollKey?: string;
   /** The list is in the left sidebar: the header lines up with Paseo's own section headers there. */
   inSidebar?: boolean;
 }
 
-/** The herdr agent panel: a header with the state counts and the icons, then the scrolling rows. */
-export function TabListView({ header, maxHeight, inSheet, scrollKey, inSidebar, ...rows }: TabListViewProps) {
+/**
+ * The herdr agent panel: a header with the state counts and the icons, then the rows. The view fills the space of
+ * its surface and the rows scroll under the header. In a desktop popover (Paseo 0.20 and later) the app caps the
+ * height at 440, and a short list keeps its own height.
+ */
+export function TabListView({ header, scrolledOutside, scrollKey, inSidebar, ...rows }: TabListViewProps) {
   const { theme, combined } = rows;
   const kept = useKeptScroll(scrollKey ?? "");
   const [display, setDisplay] = useState(false);
@@ -772,6 +771,7 @@ export function TabListView({ header, maxHeight, inSheet, scrollKey, inSidebar, 
   const counts = countByStatus(combined.groups);
   const phone = usePhoneSize();
   const menuTop = phone ? 42 : 34;
+  const menuRoom = display ? menuTop + menuHeight + 8 : undefined;
   // With a list, an error only marks it as old; without one, the error is all there is to show.
   const { error } = combined;
   const errorOnly = Boolean(error) && combined.groups.length === 0;
@@ -782,8 +782,8 @@ export function TabListView({ header, maxHeight, inSheet, scrollKey, inSidebar, 
   );
   return (
     <View
-      // In the sheet a short list leaves no room for the display menu, so the view grows to hold it.
-      style={inSheet ? { minHeight: display ? menuTop + menuHeight + 8 : undefined } : { flex: maxHeight ? undefined : 1 }}
+      // In a popover a short list leaves no room for the display menu, so the view grows to hold it.
+      style={scrolledOutside ? { minHeight: menuRoom } : { flex: 1, minHeight: menuRoom ?? 0 }}
       onLayout={(event: { nativeEvent: { layout: { width: number } } }) => setWidth(event.nativeEvent.layout.width)}
     >
       {/* The surface already says "Agents" (panel tab, sheet title), so the header has the counts and the icons in one row. */}
@@ -800,15 +800,10 @@ export function TabListView({ header, maxHeight, inSheet, scrollKey, inSidebar, 
         {header}
         <IconButton theme={theme} icon="Settings2" label="Display preferences" active={display} onPress={() => setDisplay(!display)} />
       </View>
-      {inSheet ? (
+      {scrolledOutside ? (
         <View style={LIST_PADDING}>{list}</View>
       ) : (
-        <ScrollView
-          {...(scrollKey ? kept : null)}
-          style={maxHeight ? { maxHeight } : { flex: 1 }}
-          nestedScrollEnabled
-          contentContainerStyle={LIST_PADDING}
-        >
+        <ScrollView {...(scrollKey ? kept : null)} style={{ flex: 1 }} nestedScrollEnabled contentContainerStyle={LIST_PADDING}>
           {list}
         </ScrollView>
       )}

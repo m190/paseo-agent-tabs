@@ -22,7 +22,8 @@ function setup() {
     { waitingOnScreen: async () => (tabs ? { serverId: "srv_a", waiting: tabs } : null) },
     async (input) => {
       sent.push(input);
-      return answer === "sent" ? { status: "sent", notificationId: String(sent.length) } : { status: answer };
+      if (answer === "sent") return { status: "sent", notificationId: String(sent.length) };
+      return answer === "suppressed" ? { status: "suppressed", reason: "focused" } : { status: answer };
     },
     () => now,
   );
