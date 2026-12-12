@@ -9,14 +9,16 @@ const SPINNER = /^[⠀-⣿◐-◓]/u;
 const LEADING_GLYPH = /^[⠀-⣿◐-◓✳✱✻✢✶✽·•*]\s+/u;
 // Codex blinks "[ ! ]" and "[ . ]" in its title while it waits for approval or input.
 const ACTION_REQUIRED = /^\[\s*[!.]\s*\]\s*Action Required(?:\s*\|\s*)?/i;
-// Claude Code counts its running background work in one "·" part of its last row, the mode line:
-// "⏵⏵ bypass permissions on · 2 shells, 1 MCP task · ← 3 agents". Any part that is only "N word" items (up to three
+// Claude Code counts its running background work in one "·" part of its mode line:
+// "⏵⏵ bypass permissions on · 2 shells, 1 MCP task · ← 3 agents". The mode line is the last row, or, while an agent
+// panel shows below it, the last row with "↓ to manage". Any part that is only "N word" items (up to three
 // words: "1 background dynamic workflow") counts, so a new kind needs no change here. Rows above it (a custom status
 // line, the prompt) do not count. A narrow screen cuts the last item ("1 moni…"); the items before it still count.
 // The row shows the counts, but they are not a state: a dev server or a monitor runs on after the turn. Its
 // "← 2 agents" also counts finished agents, so the plugin ignores it.
 const BACKGROUND_ITEM = /^\d+ [A-Za-z][\w-]*(?: [A-Za-z][\w-]*){0,2}$/u;
 const CUT = /(?:…|\.\.\.)$/u;
+const AGENT_PANEL = "↓ to manage";
 // Codex shows "• Working (21m 58s • esc to interrupt) · 1 background terminal" above its prompt while a turn
 // runs. Its hooks often do not reach Paseo (see OVERVIEW.md), and its title has no spinner then.
 // Claude Code ends every dialog that waits for an answer with this hint: a question ("Enter to select · ↑/↓ to
@@ -102,7 +104,8 @@ export interface TerminalStatus {
 
 /** The background work in a Claude Code footer, as it shows it, for example "2 shells, 1 MCP task"; null when there is none. */
 export function backgroundWork(footer: string | null | undefined): string | null {
-  const modeLine = (footer ?? "").split("\n").at(-1) ?? "";
+  const rows = (footer ?? "").split("\n");
+  const modeLine = rows.findLast((row) => row.includes(AGENT_PANEL)) ?? rows.at(-1) ?? "";
   const items: string[] = [];
   for (const part of modeLine.split("·")) {
     const list = part.split(",").map((item) => item.trim().replace(/\s+/gu, " "));
@@ -118,14 +121,16 @@ export function terminalStatus({ name, agent: knownAgent, title, activity, foote
   const agent = knownAgent ?? agentName(name);
   const text = title ?? "";
   const reason = activity?.attentionReason ?? null;
-  const codexWorking = agent === "codex" && CODEX_WORKING.test(footer ?? "");
+  // The footer has one row per line; the screen rules read it as one line, because a hint can wrap ("Esc to" / "cancel").
+  const screen = (footer ?? "").replace(/\n/gu, " ");
+  const codexWorking = agent === "codex" && CODEX_WORKING.test(screen);
   // Codex gets no detail: the symbol shows that it works, and its background count is long for a row.
   const detail = agent === "claude" ? backgroundWork(footer) : null;
   const result = (status: TabStatus): TerminalStatus => ({ status, detail });
 
   // 1. The agent says on screen that it needs you: Codex in its title, Claude Code with a dialog.
   if (ACTION_REQUIRED.test(text)) return result("blocked");
-  if (agent === "claude" && CLAUDE_DIALOG.test(footer ?? "")) return result("blocked");
+  if (agent === "claude" && CLAUDE_DIALOG.test(screen)) return result("blocked");
   // 2. The hooks report a question or permission request. For Claude Code this reason comes only from the
   //    idle_prompt reminder (the prompt waited about 60 s), so it is handled as "done" below.
   if (reason === "needs_input" && agent !== "claude") return result("blocked");

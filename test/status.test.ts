@@ -77,6 +77,16 @@ test("only the mode line counts: a status line or a prompt above it with counts 
   assert.equal(status("main · 3 changed files\n  ⏵⏵ bypass permissions on · 1 shell · ← 1 agent"), "1 shell");
 });
 
+test("an agent panel below the mode line does not hide the work", () => {
+  const status = (footer: string) => terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }).detail;
+  assert.equal(status("  ⏵⏵ auto mode on · 1 shell · ← 1 agent · ↓ to manage\n  ● main\n  ◯ Explore · 3 tool uses"), "1 shell");
+});
+
+test("a dialog hint that wraps over two rows still blocks", () => {
+  const footer = "Enter to select ·\nTab/Arrow keys to navigate · Esc to\ncancel";
+  assert.equal(terminalStatus({ name: "Claude Code", title: "◐ x", activity: idle, footer }).status, "blocked");
+});
+
 test("a cut last item drops only that item", () => {
   const status = (footer: string) => terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }).detail;
   assert.equal(status("  ⏵⏵ bypass permissions on · 2 shells, 1 moni…"), "2 shells");
