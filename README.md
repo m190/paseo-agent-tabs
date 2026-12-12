@@ -11,7 +11,7 @@ Paseo's own lists show Paseo agents. Many people run Claude Code and Codex in pl
 | Symbol | State |
 | --- | --- |
 | `×` | blocked: a question, a permission dialog, or Codex "Action Required" |
-| `◐` | working. A Claude Code row also shows its running background shells and monitors, for example "2 shells, 1 monitor", in every state |
+| `◐` | working. A Claude Code row also shows its running background work as its footer counts it, for example "2 shells, 1 monitor, 1 MCP task", in every state |
 | `✓` | done, and you did not look at the tab yet |
 | `○` | idle |
 | `›` | a plain terminal, with no agent in it |
@@ -44,7 +44,7 @@ Codex 0.167 and later runs its sessions in a shared `codex app-server` process b
 
 ## What it reads
 
-- Terminal screens: every 2 seconds while an app shows the list, and every 5 seconds for the notifications, the plugin server reads the last 120 rows of each Claude Code and Codex terminal. It looks at the bottom lines for background shells and monitors, dialogs and Codex's working line. While the board is open, it also reads the last lines of every terminal for the previews, every 3 seconds, unless the previews are off.
+- Terminal screens: every 2 seconds while an app shows the list, and every 5 seconds for the notifications, the plugin server reads the last 120 rows of each Claude Code and Codex terminal. It looks at the bottom lines for background work (shells, monitors, MCP tasks), dialogs and Codex's working line. While the board is open, it also reads the last lines of every terminal for the previews, every 3 seconds, unless the previews are off.
 - Paseo's lists: terminals, agents, workspaces and projects from the daemon of each host.
 - The app's lists of terminals and agents, to open a tab with the app's own function.
 - The app's script bundle (web and desktop): the plugin finds the app's navigation function and workspace layout store in it. On iOS and Android it reads the app's saved layout and current route.

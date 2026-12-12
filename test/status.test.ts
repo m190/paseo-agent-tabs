@@ -52,9 +52,17 @@ test("Claude Code's monitors show next to its shells, and are not a state either
   const footer = "  ⏵⏵ bypass permissions on · 2 shells, 1 monitor · esc to interrupt · ← 3 agents · ↓ to manage";
   assert.deepEqual(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }), { status: "idle", detail: "2 shells, 1 monitor" });
   assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 2 monitors · ← 1 agent" }).detail, "2 monitors");
-  assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 1 monitor, 3 shells" }).detail, "3 shells, 1 monitor");
+  assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 1 monitor, 3 shells" }).detail, "1 monitor, 3 shells");
   // Codex rows get no detail.
   assert.equal(terminalStatus({ name: "Codex", title: "x", activity: idle, footer: "· 1 shell, 1 monitor" }).detail, null);
+});
+
+test("any kind of background work shows, also kinds the plugin does not know (MCP tasks)", () => {
+  const footer = "  ⏵⏵ bypass permissions on · 1 shell, 1 MCP task · esc to interrupt · ← 2 agents";
+  assert.deepEqual(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }), { status: "idle", detail: "1 shell, 1 MCP task" });
+  assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 2 MCP tasks" }).detail, "2 MCP tasks");
+  // Text with a count that is not a list of work stays out.
+  assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 3 files changed in total · esc to interrupt" }).detail, null);
 });
 
 test("'← 2 agents' alone is not work", () => {

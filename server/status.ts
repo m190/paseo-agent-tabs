@@ -9,11 +9,11 @@ const SPINNER = /^[⠀-⣿◐-◓]/u;
 const LEADING_GLYPH = /^[⠀-⣿◐-◓✳✱✻✢✶✽·•*]\s+/u;
 // Codex blinks "[ ! ]" and "[ . ]" in its title while it waits for approval or input.
 const ACTION_REQUIRED = /^\[\s*[!.]\s*\]\s*Action Required(?:\s*\|\s*)?/i;
-// Claude Code's footer counts its running background work: "· 2 shells, 1 monitor ·". The row shows the counts,
+// Claude Code's footer counts its running background work in one "·" part: "· 2 shells, 1 monitor, 1 MCP task ·".
+// Any part that is only "N word" items counts, so a new kind needs no change here. The row shows the counts,
 // but they are not a state: a dev server or a monitor runs on after the turn. Its "← 2 agents" also counts
 // finished agents, so the plugin ignores it.
-const BACKGROUND_WORK = /(?:^|[·,])\s*(\d+)\s+(shell|monitor)s?\b/gu;
-const BACKGROUND_KINDS = ["shell", "monitor"] as const;
+const BACKGROUND_ITEM = /^\d+\s+[A-Za-z][\w-]*(?:\s+[A-Za-z][\w-]*)?$/u;
 // Codex shows "• Working (21m 58s • esc to interrupt) · 1 background terminal" above its prompt while a turn
 // runs. Its hooks often do not reach Paseo (see OVERVIEW.md), and its title has no spinner then.
 // Claude Code ends every dialog that waits for an answer with this hint: a question ("Enter to select · ↑/↓ to
@@ -97,18 +97,18 @@ export interface TerminalStatus {
   detail: string | null;
 }
 
-/** The background work in a Claude Code footer, for example "2 shells, 1 monitor"; null when there is none. */
+/** The background work in a Claude Code footer, as it shows it, for example "2 shells, 1 MCP task"; null when there is none. */
 export function backgroundWork(footer: string | null | undefined): string | null {
-  const counts = new Map<string, number>();
-  for (const [, count, kind] of (footer ?? "").matchAll(BACKGROUND_WORK)) {
-    if (kind && !counts.has(kind)) counts.set(kind, Number(count));
+  const items: string[] = [];
+  for (const line of (footer ?? "").split("\n")) {
+    for (const part of line.split("·")) {
+      const list = part.split(",").map((item) => item.trim().replace(/\s+/gu, " "));
+      if (list.every((item) => BACKGROUND_ITEM.test(item))) {
+        for (const item of list) if (!items.includes(item)) items.push(item);
+      }
+    }
   }
-  const parts = BACKGROUND_KINDS.filter((kind) => (counts.get(kind) ?? 0) > 0).map((kind) => plural(counts.get(kind)!, kind));
-  return parts.length > 0 ? parts.join(", ") : null;
-}
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+  return items.length > 0 ? items.join(", ") : null;
 }
 
 export function terminalStatus({ name, agent: knownAgent, title, activity, footer }: TerminalSignals): TerminalStatus {
