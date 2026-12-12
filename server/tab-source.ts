@@ -8,6 +8,7 @@ import {
   splitWaits,
   cleanTitle,
   FOOTER_LINES,
+  footerRows,
   type ProfileIdentity,
   terminalAgent,
   terminalStatus,
@@ -248,8 +249,7 @@ export class TabSource {
 
   private async terminalTab(daemon: HostDaemon, terminal: RawTerminal, profiles: readonly ProfileIdentity[]): Promise<Tab> {
     const agent = terminalAgent(terminal.name, profiles, terminal.title);
-    const rows = FOOTER_LINES[agent];
-    const footer = rows ? await this.footer(daemon, terminal.id, rows) : null;
+    const footer = FOOTER_LINES[agent] ? await this.footer(daemon, terminal.id, agent) : null;
     const { status, detail } = terminalStatus({ name: terminal.name, agent, title: terminal.title, activity: terminal.activity, footer });
     return {
       id: terminal.id,
@@ -279,11 +279,11 @@ export class TabSource {
   }
 
   /** The last `rows` non-empty rows of the screen, joined. */
-  private async footer(daemon: HostDaemon, terminalId: string, rows: number): Promise<string | null> {
+  private async footer(daemon: HostDaemon, terminalId: string, agent: string): Promise<string | null> {
     const key = `terminal:${terminalId}`;
     try {
       const capture = await this.call(daemon.captureTerminal(terminalId, { start: -CAPTURE_EXTRA_ROWS, stripAnsi: true }), "capture");
-      const text = capture.lines.filter((line) => line.trim() !== "").slice(-rows).join("\n");
+      const text = footerRows(capture.lines, agent) ?? "";
       this.footers.set(key, { text, at: this.now() });
       return text;
     } catch {

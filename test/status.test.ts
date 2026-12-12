@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentName, agentStatus, cleanTitle, splitWaits, profileAgent, terminalAgent, terminalStatus } from "../server/status";
+import { agentName, agentStatus, cleanTitle, footerRows, splitWaits, profileAgent, terminalAgent, terminalStatus } from "../server/status";
 
 const idle = { state: "idle" as const, changedAt: 1 };
 const working = { state: "working" as const, changedAt: 1 };
@@ -77,9 +77,14 @@ test("only the mode line counts: a status line or a prompt above it with counts 
   assert.equal(status("main · 3 changed files\n  ⏵⏵ bypass permissions on · 1 shell · ← 1 agent"), "1 shell");
 });
 
-test("an agent panel below the mode line does not hide the work", () => {
-  const status = (footer: string) => terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }).detail;
-  assert.equal(status("  ⏵⏵ auto mode on · 1 shell · ← 1 agent · ↓ to manage\n  ● main\n  ◯ Explore · 3 tool uses"), "1 shell");
+test("an agent panel below the mode line is not footer, so the work and the mode line stay", () => {
+  const screen = ["❯ What does ↓ to manage mean?", "────", "  ⏵⏵ auto mode on · 1 shell · ← 2 agents · ↓ to manage", "  ● main", "  ◯ Explore · 3 tool uses", "  ◯ Review · 2 tool uses", ""];
+  const footer = footerRows(screen, "claude");
+  assert.equal(footer, "❯ What does ↓ to manage mean?\n────\n  ⏵⏵ auto mode on · 1 shell · ← 2 agents · ↓ to manage");
+  assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }).detail, "1 shell");
+  // Codex keeps its rows: "•" starts its own working line.
+  assert.equal(footerRows(["a", "• Working (3s • esc to interrupt)", "◯ x"], "codex"), "a\n• Working (3s • esc to interrupt)\n◯ x");
+  assert.equal(footerRows(["a"], "shell"), null);
 });
 
 test("a dialog hint that wraps over two rows still blocks", () => {

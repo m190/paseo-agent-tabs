@@ -9,16 +9,17 @@ const SPINNER = /^[⠀-⣿◐-◓]/u;
 const LEADING_GLYPH = /^[⠀-⣿◐-◓✳✱✻✢✶✽·•*]\s+/u;
 // Codex blinks "[ ! ]" and "[ . ]" in its title while it waits for approval or input.
 const ACTION_REQUIRED = /^\[\s*[!.]\s*\]\s*Action Required(?:\s*\|\s*)?/i;
-// Claude Code counts its running background work in one "·" part of its mode line:
-// "⏵⏵ bypass permissions on · 2 shells, 1 MCP task · ← 3 agents". The mode line is the last row, or, while an agent
-// panel shows below it, the last row with "↓ to manage". Any part that is only "N word" items (up to three
+// Claude Code counts its running background work in one "·" part of its mode line, the last footer row:
+// "⏵⏵ bypass permissions on · 2 shells, 1 MCP task · ← 3 agents". Any part that is only "N word" items (up to three
 // words: "1 background dynamic workflow") counts, so a new kind needs no change here. Rows above it (a custom status
 // line, the prompt) do not count. A narrow screen cuts the last item ("1 moni…"); the items before it still count.
 // The row shows the counts, but they are not a state: a dev server or a monitor runs on after the turn. Its
 // "← 2 agents" also counts finished agents, so the plugin ignores it.
 const BACKGROUND_ITEM = /^\d+ [A-Za-z][\w-]*(?: [A-Za-z][\w-]*){0,2}$/u;
 const CUT = /(?:…|\.\.\.)$/u;
-const AGENT_PANEL = "↓ to manage";
+// Claude Code can list its agents below the mode line ("● main", "◯ Explore · 3 tool uses"). These rows are not
+// footer: footerRows drops them, so the mode line stays the last row and in the rows read.
+const AGENT_PANEL_ROW = /^\s*[●◯○◉◐-◓]\s/u;
 // Codex shows "• Working (21m 58s • esc to interrupt) · 1 background terminal" above its prompt while a turn
 // runs. Its hooks often do not reach Paseo (see OVERVIEW.md), and its title has no spinner then.
 // Claude Code ends every dialog that waits for an answer with this hint: a question ("Enter to select · ↑/↓ to
@@ -34,6 +35,15 @@ export const FOOTER_LINES: Readonly<Record<string, number>> = {
   // The working line sits above the prompt, and a typed prompt can take several rows.
   codex: 8,
 };
+
+/** The agent's footer from the screen's lines: its last non-empty rows, one per line; null for an agent without one. */
+export function footerRows(lines: readonly string[], agent: string): string | null {
+  const count = FOOTER_LINES[agent];
+  if (!count) return null;
+  const rows = lines.filter((line) => line.trim() !== "");
+  if (agent === "claude") while (rows.length > 0 && AGENT_PANEL_ROW.test(rows.at(-1)!)) rows.pop();
+  return rows.slice(-count).join("\n");
+}
 
 /** "Claude Code" -> "claude", "Terminal 1" -> "shell", "Codex" -> "codex". */
 export function agentName(profileName: string): string {
@@ -104,8 +114,7 @@ export interface TerminalStatus {
 
 /** The background work in a Claude Code footer, as it shows it, for example "2 shells, 1 MCP task"; null when there is none. */
 export function backgroundWork(footer: string | null | undefined): string | null {
-  const rows = (footer ?? "").split("\n");
-  const modeLine = rows.findLast((row) => row.includes(AGENT_PANEL)) ?? rows.at(-1) ?? "";
+  const modeLine = (footer ?? "").split("\n").at(-1) ?? "";
   const items: string[] = [];
   for (const part of modeLine.split("·")) {
     const list = part.split(",").map((item) => item.trim().replace(/\s+/gu, " "));
