@@ -61,8 +61,27 @@ test("any kind of background work shows, also kinds the plugin does not know (MC
   const footer = "  ⏵⏵ bypass permissions on · 1 shell, 1 MCP task · esc to interrupt · ← 2 agents";
   assert.deepEqual(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }), { status: "idle", detail: "1 shell, 1 MCP task" });
   assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 2 MCP tasks" }).detail, "2 MCP tasks");
+  // Every kind in Claude Code 2.1.346, up to three words.
+  assert.equal(
+    terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 1 shell, 1 background dynamic workflow, 1 Artifact comment monitor · ← 3 agents · ↓ to manage" }).detail,
+    "1 shell, 1 background dynamic workflow, 1 Artifact comment monitor",
+  );
   // Text with a count that is not a list of work stays out.
   assert.equal(terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer: "bypass on · 3 files changed in total · esc to interrupt" }).detail, null);
+});
+
+test("only the mode line counts: a status line or a prompt above it with counts is not work", () => {
+  const status = (footer: string) => terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }).detail;
+  assert.equal(status("main · 3 changed files · 42% context\n  ⏵⏵ bypass permissions on"), null);
+  assert.equal(status("> Compare both worktrees · 3 files changed · summarize\n────\n  ? for shortcuts"), null);
+  assert.equal(status("main · 3 changed files\n  ⏵⏵ bypass permissions on · 1 shell · ← 1 agent"), "1 shell");
+});
+
+test("a cut last item drops only that item", () => {
+  const status = (footer: string) => terminalStatus({ name: "Claude Code", title: "✳ x", activity: idle, footer }).detail;
+  assert.equal(status("  ⏵⏵ bypass permissions on · 2 shells, 1 moni…"), "2 shells");
+  assert.equal(status("  ⏵⏵ bypass permissions on · 1 MCP task · ← 3 …"), "1 MCP task");
+  assert.equal(status("  ⏵⏵ bypass permissions on · 2 she…"), null);
 });
 
 test("'← 2 agents' alone is not work", () => {

@@ -9,11 +9,14 @@ const SPINNER = /^[⠀-⣿◐-◓]/u;
 const LEADING_GLYPH = /^[⠀-⣿◐-◓✳✱✻✢✶✽·•*]\s+/u;
 // Codex blinks "[ ! ]" and "[ . ]" in its title while it waits for approval or input.
 const ACTION_REQUIRED = /^\[\s*[!.]\s*\]\s*Action Required(?:\s*\|\s*)?/i;
-// Claude Code's footer counts its running background work in one "·" part: "· 2 shells, 1 monitor, 1 MCP task ·".
-// Any part that is only "N word" items counts, so a new kind needs no change here. The row shows the counts,
-// but they are not a state: a dev server or a monitor runs on after the turn. Its "← 2 agents" also counts
-// finished agents, so the plugin ignores it.
-const BACKGROUND_ITEM = /^\d+\s+[A-Za-z][\w-]*(?:\s+[A-Za-z][\w-]*)?$/u;
+// Claude Code counts its running background work in one "·" part of its last row, the mode line:
+// "⏵⏵ bypass permissions on · 2 shells, 1 MCP task · ← 3 agents". Any part that is only "N word" items (up to three
+// words: "1 background dynamic workflow") counts, so a new kind needs no change here. Rows above it (a custom status
+// line, the prompt) do not count. A narrow screen cuts the last item ("1 moni…"); the items before it still count.
+// The row shows the counts, but they are not a state: a dev server or a monitor runs on after the turn. Its
+// "← 2 agents" also counts finished agents, so the plugin ignores it.
+const BACKGROUND_ITEM = /^\d+ [A-Za-z][\w-]*(?: [A-Za-z][\w-]*){0,2}$/u;
+const CUT = /(?:…|\.\.\.)$/u;
 // Codex shows "• Working (21m 58s • esc to interrupt) · 1 background terminal" above its prompt while a turn
 // runs. Its hooks often do not reach Paseo (see OVERVIEW.md), and its title has no spinner then.
 // Claude Code ends every dialog that waits for an answer with this hint: a question ("Enter to select · ↑/↓ to
@@ -99,13 +102,13 @@ export interface TerminalStatus {
 
 /** The background work in a Claude Code footer, as it shows it, for example "2 shells, 1 MCP task"; null when there is none. */
 export function backgroundWork(footer: string | null | undefined): string | null {
+  const modeLine = (footer ?? "").split("\n").at(-1) ?? "";
   const items: string[] = [];
-  for (const line of (footer ?? "").split("\n")) {
-    for (const part of line.split("·")) {
-      const list = part.split(",").map((item) => item.trim().replace(/\s+/gu, " "));
-      if (list.every((item) => BACKGROUND_ITEM.test(item))) {
-        for (const item of list) if (!items.includes(item)) items.push(item);
-      }
+  for (const part of modeLine.split("·")) {
+    const list = part.split(",").map((item) => item.trim().replace(/\s+/gu, " "));
+    if (CUT.test(list.at(-1) ?? "")) list.pop();
+    if (list.length > 0 && list.every((item) => BACKGROUND_ITEM.test(item))) {
+      for (const item of list) if (!items.includes(item)) items.push(item);
     }
   }
   return items.length > 0 ? items.join(", ") : null;

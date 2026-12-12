@@ -283,7 +283,7 @@ export class TabSource {
     const key = `terminal:${terminalId}`;
     try {
       const capture = await this.call(daemon.captureTerminal(terminalId, { start: -CAPTURE_EXTRA_ROWS, stripAnsi: true }), "capture");
-      const text = capture.lines.filter((line) => line.trim() !== "").slice(-rows).join(" ");
+      const text = capture.lines.filter((line) => line.trim() !== "").slice(-rows).join("\n");
       this.footers.set(key, { text, at: this.now() });
       return text;
     } catch {
